@@ -100,7 +100,9 @@ button.perigo{border-color:var(--erro);color:var(--erro)}
 
     <h2 style="margin-top:22px">Bloqueios (dentista indisponível)</h2>
     <p style="font-size:.85rem;color:var(--cinza);margin:0 0 8px">Use para férias, cursos ou compromissos. Esses horários não aparecem para os pacientes.</p>
-    <div class="filtros">
+    <label for="blqDentista">Qual dentista ficará indisponível?</label>
+    <select id="blqDentista"></select>
+    <div class="filtros" style="margin-top:8px">
       <div><label for="blqIniData">Início: data</label><input type="date" id="blqIniData"></div>
       <div><label for="blqIniHora">Início: hora</label><input type="time" id="blqIniHora" step="1800"></div>
       <div><label for="blqFimData">Fim: data</label><input type="date" id="blqFimData"></div>
@@ -207,6 +209,7 @@ async function iniciar(){
   dentistas=data||[];
   const opts=dentistas.map(d=>`<option value="${esc(d.id)}">${esc(d.nome)}</option>`).join("");
   $("dispDentista").innerHTML=opts;
+  $("blqDentista").innerHTML=opts;
   $("consDentista").innerHTML='<option value="">Todos</option>'+opts;
   $("consData").value=hojeISO();
   carregarDisp();
@@ -554,22 +557,25 @@ $("reagCancelar").addEventListener("click",()=>{consultaReag=null;$("boxReag").c
 // ---------- Bloqueios ----------
 function msgBlq(t,tipo){const el=$("avisoBlq");el.textContent=t;el.className="aviso "+tipo;}
 async function carregarBloqueios(){
-  const id=$("dispDentista").value;
-  if(!id)return;
-  const {data}=await sb.from("sorrir_bloqueios").select("id,inicio,fim,motivo").eq("dentista_id",id).gte("fim",new Date().toISOString()).order("inicio");
+  const {data,error}=await sb.from("sorrir_bloqueios")
+    .select("id,inicio,fim,motivo,sorrir_dentistas(nome)")
+    .gte("fim",new Date().toISOString())
+    .order("inicio");
+  if(error){$("listaBlq").innerHTML='<p class="vazio">Não foi possível carregar os bloqueios.</p>';return;}
   $("listaBlq").innerHTML=(data||[]).map(b=>`
     <div class="item">
       <div>
-        <strong>${fmtData(b.inicio)} ${fmtHora(b.inicio)} até ${fmtData(b.fim)} ${fmtHora(b.fim)}</strong>
+        <strong>${esc((b.sorrir_dentistas||{}).nome||"")}</strong>
+        <small>${fmtData(b.inicio)} ${fmtHora(b.inicio)} até ${fmtData(b.fim)} ${fmtHora(b.fim)}</small>
         <small>${esc(b.motivo||"Sem motivo informado")}</small>
       </div>
       <div class="acoes"><button class="perigo" data-del-blq="${b.id}">Remover</button></div>
     </div>`).join("")||'<p class="vazio">Nenhum bloqueio futuro.</p>';
 }
-$("dispDentista").addEventListener("change",carregarBloqueios);
 $("blqAdd").addEventListener("click",async()=>{
-  const id=$("dispDentista").value;
+  const id=$("blqDentista").value;
   const ini=$("blqIniData").value,iniH=$("blqIniHora").value,fimD=$("blqFimData").value,fimH=$("blqFimHora").value;
+  if(!id)return msgBlq("Escolha o dentista.","erro");
   if(!ini||!iniH||!fimD||!fimH)return msgBlq("Preencha início e fim do bloqueio.","erro");
   const inicio=new Date(`${ini}T${iniH}:00-03:00`);
   const fim=new Date(`${fimD}T${fimH}:00-03:00`);
@@ -578,7 +584,8 @@ $("blqAdd").addEventListener("click",async()=>{
     dentista_id:id,inicio:inicio.toISOString(),fim:fim.toISOString(),motivo:$("blqMotivo").value.trim()||null
   });
   if(error)return msgBlq("Não foi possível bloquear. Tente novamente.","erro");
-  msgBlq("Horário bloqueado. O site já deixa de oferecê-lo.","ok");
+  const nome=(dentistas.find(d=>d.id===id)||{}).nome||"";
+  msgBlq(`${nome} ficará indisponível neste período.`,"ok");
   $("blqMotivo").value="";
   carregarBloqueios();
 });
