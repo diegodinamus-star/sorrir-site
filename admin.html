@@ -97,6 +97,20 @@ button.perigo{border-color:var(--erro);color:var(--erro)}
     <div id="dias"></div>
     <button class="primario" id="salvarDisp">Salvar disponibilidade</button>
     <p class="aviso" id="avisoDisp"></p>
+
+    <h2 style="margin-top:22px">Bloqueios (dentista indisponível)</h2>
+    <p style="font-size:.85rem;color:var(--cinza);margin:0 0 8px">Use para férias, cursos ou compromissos. Esses horários não aparecem para os pacientes.</p>
+    <div class="filtros">
+      <div><label for="blqIniData">Início: data</label><input type="date" id="blqIniData"></div>
+      <div><label for="blqIniHora">Início: hora</label><input type="time" id="blqIniHora" step="1800"></div>
+      <div><label for="blqFimData">Fim: data</label><input type="date" id="blqFimData"></div>
+      <div><label for="blqFimHora">Fim: hora</label><input type="time" id="blqFimHora" step="1800"></div>
+    </div>
+    <label for="blqMotivo">Motivo (opcional)</label>
+    <input id="blqMotivo" maxlength="80">
+    <button class="ghost" id="blqAdd" style="margin-top:10px">Bloquear horário</button>
+    <p class="aviso" id="avisoBlq"></p>
+    <div id="listaBlq" style="margin-top:8px"></div>
   </section>
 
   <section id="tab-cons" class="card hidden">
@@ -104,6 +118,19 @@ button.perigo{border-color:var(--erro);color:var(--erro)}
     <div class="filtros">
       <div><label for="consData">Data</label><input type="date" id="consData"></div>
       <div><label for="consDentista">Dentista</label><select id="consDentista"></select></div>
+    </div>
+    <div id="boxReag" class="hidden" style="background:#f5fbfe;border:1.5px solid var(--azul-forte);border-radius:12px;padding:14px;margin-top:12px">
+      <strong>Reagendar consulta</strong>
+      <p id="reagInfo" style="margin:6px 0;font-size:.9rem;color:var(--cinza)"></p>
+      <div class="filtros">
+        <div><label for="reagData">Nova data</label><input type="date" id="reagData"></div>
+        <div><label for="reagHora">Novo horário</label><input type="time" id="reagHora" step="1800"></div>
+      </div>
+      <div class="acoes" style="margin-top:10px">
+        <button class="primario" id="reagSalvar" style="margin:0;width:auto">Salvar reagendamento</button>
+        <button class="ghost" id="reagCancelar">Fechar</button>
+      </div>
+      <p class="aviso" id="reagAviso"></p>
     </div>
     <button id="consPdf" class="ghost" style="margin-top:12px">Salvar em PDF</button>
     <div class="lista" id="listaCons" style="margin-top:12px"></div>
@@ -186,6 +213,7 @@ async function iniciar(){
   carregarConsultas();
   carregarPacientes();
   carregarRelatorio();
+  carregarBloqueios();
 }
 
 $("btnEntrar").addEventListener("click",async()=>{
@@ -275,6 +303,7 @@ async function carregarConsultas(){
       </div>
       <div class="acoes">
         <a class="wa" href="${waLink(p.whatsapp,textoConsulta(c))}" target="_blank" rel="noopener" title="Abrir no WhatsApp">${ICONE_WA}</a>
+        <button data-reag="${c.id}">Reagendar</button>
         <button data-st="confirmada" data-id="${c.id}">Confirmar</button>
         <button data-st="realizada" data-id="${c.id}">Realizada</button>
         <button class="perigo" data-st="cancelada" data-id="${c.id}">Cancelar</button>
@@ -298,21 +327,58 @@ async function carregarPacientes(){
   const {data}=await sb.from("sorrir_pacientes").select("id,nome,whatsapp,email").order("nome").limit(1000);
   pacientes=data||[];renderPac();
 }
+let pacienteEditando=null;
+function avisoPac(t,tipo){const el=document.getElementById("avPac");if(el){el.textContent=t;el.className="aviso "+tipo;}}
 function renderPac(){
   const q=$("busca").value.trim().toLowerCase();
   const digitos=q.replace(/\D/g,"");
   const lista=pacientes.filter(p=>!q||p.nome.toLowerCase().includes(q)||(digitos&&p.whatsapp.includes(digitos)));
-  $("listaPac").innerHTML=lista.map(p=>`
+  $("listaPac").innerHTML=lista.map(p=>{
+    if(pacienteEditando===p.id){
+      return `
+    <div class="item">
+      <div style="flex:1;min-width:220px;display:grid;gap:6px">
+        <input id="edNome" value="${esc(p.nome)}" maxlength="80" placeholder="Nome completo">
+        <input id="edWhats" value="${esc(p.whatsapp)}" maxlength="20" placeholder="WhatsApp">
+        <input id="edEmail" value="${esc(p.email||"")}" maxlength="120" placeholder="E-mail (opcional)">
+        <div class="acoes">
+          <button class="primario" style="margin:0;width:auto" data-salvar-pac="${p.id}">Salvar</button>
+          <button class="ghost" data-cancelar-pac="1">Cancelar</button>
+        </div>
+        <p class="aviso" id="avPac"></p>
+      </div>
+    </div>`;
+    }
+    return `
     <div class="item">
       <div>
         <strong>${esc(p.nome)}</strong>
         <small>WhatsApp: ${esc(p.whatsapp)}${p.email?" · "+esc(p.email):""}</small>
       </div>
       <div class="acoes">
+        <button class="ghost" data-editar-pac="${p.id}">Editar</button>
         <a class="wa" href="${waLink(p.whatsapp,`Olá, ${p.nome}! Aqui é do SORRIR CONSULTORIO.`)}" target="_blank" rel="noopener" title="Abrir no WhatsApp">${ICONE_WA}</a>
       </div>
-    </div>`).join("")||'<p class="vazio">Nenhum paciente encontrado.</p>';
+    </div>`;
+  }).join("")||'<p class="vazio">Nenhum paciente encontrado.</p>';
 }
+$("listaPac").addEventListener("click",async e=>{
+  const ed=e.target.closest("[data-editar-pac]");
+  if(ed){pacienteEditando=ed.dataset.editarPac;renderPac();return;}
+  if(e.target.closest("[data-cancelar-pac]")){pacienteEditando=null;renderPac();return;}
+  const sv=e.target.closest("[data-salvar-pac]");
+  if(sv){
+    const nome=$("edNome").value.trim();
+    const whats=$("edWhats").value.replace(/\D/g,"");
+    const email=$("edEmail").value.trim();
+    if(nome.length<3)return avisoPac("Informe o nome completo.","erro");
+    if(whats.length<8)return avisoPac("WhatsApp inválido.","erro");
+    const {error}=await sb.from("sorrir_pacientes").update({nome,whatsapp:whats,email:email||null}).eq("id",sv.dataset.salvarPac);
+    if(error)return avisoPac("Não foi possível salvar. Tente novamente.","erro");
+    pacienteEditando=null;
+    carregarPacientes();
+  }
+});
 $("busca").addEventListener("input",renderPac);
 
 // ---------- Relatório de retorno ----------
@@ -451,6 +517,79 @@ $("relCsv").addEventListener("click",()=>{
   URL.revokeObjectURL(url);
 });
 
+
+// ---------- Reagendamento ----------
+let consultaReag=null;
+function msgReag(t,tipo){const el=$("reagAviso");el.textContent=t;el.className="aviso "+tipo;}
+$("listaCons").addEventListener("click",e=>{
+  const b=e.target.closest("[data-reag]");if(!b)return;
+  const c=consultasAtuais.find(x=>x.id===b.dataset.reag);if(!c)return;
+  consultaReag=c.id;
+  $("reagInfo").textContent=`${(c.sorrir_pacientes||{}).nome||""} · ${(c.sorrir_dentistas||{}).nome||""} · atual: ${fmtData(c.data_hora)} às ${fmtHora(c.data_hora)}`;
+  $("reagData").value=new Date(c.data_hora).toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"});
+  $("reagHora").value=new Date(c.data_hora).toLocaleTimeString("pt-BR",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit"});
+  $("reagAviso").textContent="";
+  $("boxReag").classList.remove("hidden");
+  $("boxReag").scrollIntoView({behavior:"smooth",block:"center"});
+});
+$("reagSalvar").addEventListener("click",async()=>{
+  const d=$("reagData").value,h=$("reagHora").value;
+  if(!consultaReag)return;
+  if(!d||!h)return msgReag("Escolha a nova data e o horário.","erro");
+  const {error}=await sb.rpc("sorrir_reagendar",{p_consulta:consultaReag,p_data_hora:`${d}T${h}:00-03:00`});
+  if(error){
+    const m=error.message||"";
+    return msgReag(
+      /ocupado/i.test(m)?"Esse horário já está ocupado.":
+      /fora da disponibilidade/i.test(m)?"Fora da disponibilidade deste dentista.":
+      /bloqueado/i.test(m)?"Este horário está bloqueado.":
+      "Não foi possível reagendar.","erro");
+  }
+  msgReag("Consulta reagendada com sucesso.","ok");
+  consultaReag=null;
+  carregarConsultas();
+});
+$("reagCancelar").addEventListener("click",()=>{consultaReag=null;$("boxReag").classList.add("hidden");});
+
+// ---------- Bloqueios ----------
+function msgBlq(t,tipo){const el=$("avisoBlq");el.textContent=t;el.className="aviso "+tipo;}
+async function carregarBloqueios(){
+  const id=$("dispDentista").value;
+  if(!id)return;
+  const {data}=await sb.from("sorrir_bloqueios").select("id,inicio,fim,motivo").eq("dentista_id",id).gte("fim",new Date().toISOString()).order("inicio");
+  $("listaBlq").innerHTML=(data||[]).map(b=>`
+    <div class="item">
+      <div>
+        <strong>${fmtData(b.inicio)} ${fmtHora(b.inicio)} até ${fmtData(b.fim)} ${fmtHora(b.fim)}</strong>
+        <small>${esc(b.motivo||"Sem motivo informado")}</small>
+      </div>
+      <div class="acoes"><button class="perigo" data-del-blq="${b.id}">Remover</button></div>
+    </div>`).join("")||'<p class="vazio">Nenhum bloqueio futuro.</p>';
+}
+$("dispDentista").addEventListener("change",carregarBloqueios);
+$("blqAdd").addEventListener("click",async()=>{
+  const id=$("dispDentista").value;
+  const ini=$("blqIniData").value,iniH=$("blqIniHora").value,fimD=$("blqFimData").value,fimH=$("blqFimHora").value;
+  if(!ini||!iniH||!fimD||!fimH)return msgBlq("Preencha início e fim do bloqueio.","erro");
+  const inicio=new Date(`${ini}T${iniH}:00-03:00`);
+  const fim=new Date(`${fimD}T${fimH}:00-03:00`);
+  if(fim<=inicio)return msgBlq("O fim precisa ser depois do início.","erro");
+  const {error}=await sb.from("sorrir_bloqueios").insert({
+    dentista_id:id,inicio:inicio.toISOString(),fim:fim.toISOString(),motivo:$("blqMotivo").value.trim()||null
+  });
+  if(error)return msgBlq("Não foi possível bloquear. Tente novamente.","erro");
+  msgBlq("Horário bloqueado. O site já deixa de oferecê-lo.","ok");
+  $("blqMotivo").value="";
+  carregarBloqueios();
+});
+$("listaBlq").addEventListener("click",async e=>{
+  const b=e.target.closest("[data-del-blq]");if(!b)return;
+  if(!confirm("Remover este bloqueio?"))return;
+  const {error}=await sb.from("sorrir_bloqueios").delete().eq("id",b.dataset.delBlq);
+  if(error)return msgBlq("Não foi possível remover.","erro");
+  carregarBloqueios();
+});
+
 iniciar();
 </script>
 <script>
@@ -480,6 +619,14 @@ if("serviceWorker" in navigator){
     btn.classList.add("hidden");
     barra.firstElementChild.textContent="Instale no seu iPhone pelo Safari.";
     document.getElementById("ajudaIOS").classList.remove("hidden");
+  }else{
+    // Android/computador: se o Chrome não oferecer o botão, mostra como instalar pelo menu
+    setTimeout(function(){
+      if(evento)return;
+      barra.classList.remove("hidden");
+      btn.classList.add("hidden");
+      barra.firstElementChild.textContent="No Chrome, toque nos três pontinhos (⋮) e escolha \"Instalar aplicativo\" ou \"Adicionar à tela inicial\".";
+    },4000);
   }
 })();
 </script>

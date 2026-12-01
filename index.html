@@ -111,7 +111,7 @@ footer{text-align:center;color:var(--azul-escuro);font-size:.8rem;padding:10px 2
 
 <footer>
   <p style="margin:0 0 14px">SORRIR CONSULTORIO · Atendimento de segunda a sábado · Domingos fechado</p>
-  <a href="admin.html" style="display:inline-block;padding:10px 18px;border-radius:12px;background:var(--azul-escuro);color:#fff;text-decoration:none;font-weight:700">Acesso da equipe (login)</a>
+  <a href="admin.html" style="display:inline-block;padding:10px 18px;border-radius:12px;background:var(--azul-escuro);color:#fff;text-decoration:none;font-weight:700">Acesso da equipe</a>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -278,6 +278,14 @@ if("serviceWorker" in navigator){
     btn.classList.add("hidden");
     barra.firstElementChild.textContent="Instale no seu iPhone pelo Safari.";
     document.getElementById("ajudaIOS").classList.remove("hidden");
+  }else{
+    // Android/computador: se o Chrome não oferecer o botão, mostra como instalar pelo menu
+    setTimeout(function(){
+      if(evento)return;
+      barra.classList.remove("hidden");
+      btn.classList.add("hidden");
+      barra.firstElementChild.textContent="No Chrome, toque nos três pontinhos (⋮) e escolha \"Instalar aplicativo\" ou \"Adicionar à tela inicial\".";
+    },4000);
   }
 })();
 </script>

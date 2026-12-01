@@ -1,6 +1,6 @@
 // Service worker do SORRIR CONSULTORIO: permite abrir o aplicativo com internet instável.
 // Dados do banco e bibliotecas externas sempre vêm direto da rede, sem cache.
-const CACHE="sorrir-v2";
+const CACHE="sorrir-v3";
 const SHELL=[
   "./index.html","./admin.html",
   "./manifest.json","./admin-manifest.json",
@@ -9,7 +9,16 @@ const SHELL=[
 ];
 
 self.addEventListener("install",function(e){
-  e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(SHELL);}).then(function(){return self.skipWaiting();}));
+  // Guarda um arquivo por vez: se algum faltar, os demais continuam e a instalação não falha
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(function(c){
+        return Promise.all(SHELL.map(function(url){
+          return fetch(url,{cache:"reload"}).then(function(r){if(r.ok)return c.put(url,r);}).catch(function(){});
+        }));
+      })
+      .then(function(){return self.skipWaiting();})
+  );
 });
 
 self.addEventListener("activate",function(e){
